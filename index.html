@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeBaseball Fantasy Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #121a2b;
+      --panel-2: #18233a;
+      --text: #e8edf7;
+      --muted: #9fb0d0;
+      --accent: #4da3ff;
+      --accent-2: #6ee7b7;
+      --border: #2b3957;
+      --danger: #ff7b7b;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: linear-gradient(180deg, #09111f 0%, #0d1628 100%);
+      color: var(--text);
+    }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .hero { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-bottom:20px; flex-wrap:wrap; }
+    h1 { margin:0; font-size:2rem; line-height:1.1; }
+    .sub { color: var(--muted); margin-top:8px; font-size:0.98rem; }
+    .pill-row { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+    .pill { background: rgba(77,163,255,0.12); color:#cfe4ff; border:1px solid rgba(77,163,255,0.25); border-radius:999px; padding:8px 12px; font-size:0.9rem; }
+    .controls, .card { background: rgba(18,26,43,0.92); border:1px solid var(--border); border-radius:18px; box-shadow:var(--shadow); }
+    .controls { padding:16px; margin-bottom:20px; display:grid; grid-template-columns:1fr auto auto auto; gap:12px; align-items:center; }
+    .tabs { display:flex; gap:10px; flex-wrap:wrap; }
+    button { border:1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius:12px; padding:10px 14px; cursor:pointer; font-weight:700; }
+    button.active { background: var(--accent); border-color: var(--accent); color:white; }
+    button:hover { filter: brightness(1.07); }
+    input, select { width:100%; background: var(--panel-2); color: var(--text); border:1px solid var(--border); border-radius:12px; padding:11px 12px; outline:none; }
+    .meta { color: var(--muted); font-size:0.92rem; text-align:right; }
+    .grid { display:grid; grid-template-columns:1fr; gap:20px; }
+    .card { overflow:hidden; }
+    .card-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 18px; border-bottom:1px solid var(--border); background: rgba(255,255,255,0.02); flex-wrap:wrap; }
+    .card-head h2 { margin:0; font-size:1.15rem; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:900px; }
+    th, td { padding:12px 14px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; font-size:0.95rem; }
+    th { background: rgba(255,255,255,0.03); position:sticky; top:0; z-index:1; cursor:pointer; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+    .rank-badge { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:30px; border-radius:999px; background: rgba(110,231,183,0.15); border:1px solid rgba(110,231,183,0.35); color:#b9f5dd; font-weight:800; }
+    .hidden { display:none; }
+    .status { padding:16px 18px; color: var(--muted); }
+    .error { color: var(--danger); }
+    .footer { margin-top:18px; color: var(--muted); font-size:0.9rem; }
+    @media (max-width:900px) { .controls { grid-template-columns:1fr; } .meta { text-align:left; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>LeBaseball Fantasy Dashboard</h1>
+        <div class="sub">Live stats and standings pulled straight from your Google Sheets.</div>
+        <div class="pill-row">
+          <div class="pill">No subscription required</div>
+          <div class="pill">Auto-updates when Sheets update</div>
+          <div class="pill">Works on GitHub Pages</div>
+        </div>
+      </div>
+      <div class="meta" id="lastUpdated">Last updated: —</div>
+    </div>
+
+    <div class="controls">
+      <input id="searchInput" type="text" placeholder="Search team or manager" />
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="live">Live Stats</button>
+        <button class="tab-btn" data-tab="standings">Standings</button>
+      </div>
+      <select id="weekSelect">
+        <option value="all">All Weeks / Overall</option>
+      </select>
+      <button id="refreshBtn">Refresh Data</button>
+    </div>
+
+    <div class="grid">
+      <section class="card" id="liveSection">
+        <div class="card-head">
+          <h2>Live Stats</h2>
+          <div class="sub">Reads from your live Google Sheet tab.</div>
+        </div>
+        <div class="status" id="liveStatus">Loading live stats…</div>
+        <div class="table-wrap hidden" id="liveWrap">
+          <table id="liveTable"></table>
+        </div>
+      </section>
+
+      <section class="card hidden" id="standingsSection">
+        <div class="card-head">
+          <h2>Standings</h2>
+          <div class="sub">Reads from your standings Google Sheet tab.</div>
+        </div>
+        <div class="status" id="standingsStatus">Loading standings…</div>
+        <div class="table-wrap hidden" id="standingsWrap">
+          <table id="standingsTable"></table>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer">Publish each Google Sheet tab to the web as CSV and paste links in CONFIG.</div>
+  </div>
+
+  <script>
+    const CONFIG = {
+      liveStatsCsvUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTl_GnkAGKaMTMZiSfmWOdv_tHKzTxC-WHg9jOm4W3dP_OqiycEGtyYq1dArlP_e3cQDlAVdampNZXH/pub?output=csv',
+      standingsCsvUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQQ_IKohYYL5ZFKK2PndFN-wf9YVxxafpkSbGA38SqYcVN4h5jFz0nTBCrAR5bRpMIic1Oy-ovFMkRc/pub?output=csv',
+      autoRefreshMs: 300000
+    };
+
+    const state = { liveRows: [], standingsRows: [], activeTab: 'live', search: '', sortLive: {key:null,direction:'asc'}, sortStandings:{key:null,direction:'asc'}, selectedWeek:'all' };
+
+    const searchInput = document.getElementById('searchInput');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const weekSelect = document.getElementById('weekSelect');
+    const lastUpdated = document.getElementById('lastUpdated');
+
+    const liveStatus = document.getElementById('liveStatus');
+    const standingsStatus = document.getElementById('standingsStatus');
+    const liveWrap = document.getElementById('liveWrap');
+    const standingsWrap = document.getElementById('standingsWrap');
+    const liveTable = document.getElementById('liveTable');
+    const standingsTable = document.getElementById('standingsTable');
+    const liveSection = document.getElementById('liveSection');
+    const standingsSection = document.getElementById('standingsSection');
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.activeTab = btn.dataset.tab;
+        liveSection.classList.toggle('hidden', state.activeTab !== 'live');
+        standingsSection.classList.toggle('hidden', state.activeTab !== 'standings');
+      });
+    });
+
+    searchInput.addEventListener('input', e => { state.search = e.target.value.toLowerCase(); renderAll(); });
+    weekSelect.addEventListener('change', e => { state.selectedWeek = e.target.value; renderStandings(); });
+    refreshBtn.addEventListener('click', loadAllData);
+
+    function parseCsvFromUrl(url){
+      return new Promise((resolve,reject)=>{
+        Papa.parse(url,{download:true,header:true,skipEmptyLines:true,
+          complete:r=>resolve(r.data||[]),
+          error:reject
+        });
+      });
+    }
+
+    function normalize(v){
+      const n = Number(String(v).replace(/,/g,'')); 
+      return isNaN(n)?v:n;
+    }
+
+    function sortRows(rows, sort){
+      if(!sort.key) return rows;
+      return [...rows].sort((a,b)=>{
+        const av=normalize(a[sort.key]), bv=normalize(b[sort.key]);
+        return sort.direction==='asc'?av-bv:bv-av;
+      });
+    }
+
+    function buildTable(el, rows, sort, onSort){
+      el.innerHTML='';
+      if(!rows.length) return;
+      const headers=Object.keys(rows[0]);
+      const thead=document.createElement('thead');
+      const tr=document.createElement('tr');
+      headers.forEach(h=>{
+        const th=document.createElement('th');
+        th.textContent=h;
+        th.onclick=()=>onSort(h);
+        tr.appendChild(th);
+      });
+      thead.appendChild(tr);
+      el.appendChild(thead);
+
+      const tbody=document.createElement('tbody');
+      rows.forEach(r=>{
+        const tr=document.createElement('tr');
+        headers.forEach(h=>{
+          const td=document.createElement('td');
+          td.textContent=r[h];
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      el.appendChild(tbody);
+    }
+
+    function renderLive(){
+      const rows=sortRows(state.liveRows,state.sortLive);
+      buildTable(liveTable, rows, state.sortLive, (h)=>{
+        state.sortLive={key:h,direction:state.sortLive.direction==='asc'?'desc':'asc'};
+        renderLive();
+      });
+      liveStatus.classList.add('hidden');
+      liveWrap.classList.remove('hidden');
+    }
+
+    function renderStandings(){
+      const rows=sortRows(state.standingsRows,state.sortStandings);
+      buildTable(standingsTable, rows, state.sortStandings, (h)=>{
+        state.sortStandings={key:h,direction:state.sortStandings.direction==='asc'?'desc':'asc'};
+        renderStandings();
+      });
+      standingsStatus.classList.add('hidden');
+      standingsWrap.classList.remove('hidden');
+    }
+
+    function renderAll(){
+      renderLive();
+      renderStandings();
+      lastUpdated.textContent='Last updated: '+new Date().toLocaleString();
+    }
+
+    async function loadAllData(){
+      const [live,standings]=await Promise.all([
+        parseCsvFromUrl(CONFIG.liveStatsCsvUrl),
+        parseCsvFromUrl(CONFIG.standingsCsvUrl)
+      ]);
+      state.liveRows=live;
+      state.standingsRows=standings;
+      renderAll();
+    }
+
+    loadAllData();
+    setInterval(loadAllData, CONFIG.autoRefreshMs);
+  </script>
+</body>
+</html>
